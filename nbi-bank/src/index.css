@@ -1,12 +1,25 @@
 @import "tailwindcss";
 
+@keyframes loading {
+    0% {
+        transform: translateX(-150%);
+    }
+
+    100% {
+        transform: translateX(400%);
+    }
+}
+
 @keyframes moveArrow {
-  0%, 100% {
-    transform: translateX(0px);
-  }
-  50% {
-    transform: translateX(5px);
-  }
+
+    0%,
+    100% {
+        transform: translateX(0px);
+    }
+
+    50% {
+        transform: translateX(5px);
+    }
 }
 
 @keyframes liveBlink {
@@ -32,6 +45,7 @@
 .animate-live {
     animation: liveBlink 1.2s ease-in-out infinite;
 }
+
 /* Chrome, Safari, Edge, Opera */
 input::-webkit-outer-spin-button,
 input::-webkit-inner-spin-button {
