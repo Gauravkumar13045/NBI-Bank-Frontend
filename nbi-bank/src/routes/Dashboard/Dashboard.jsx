@@ -15,10 +15,20 @@ import IncomeExpenseChart from "../../components/IncomeExpenseChart";
 import CircularProgress from "../../components/CircularProgress";
 import DounutChart from "../../components/dounutChart"
 import TransferMoney from "../../components/TransferMoney";
+import PayBills from "../../components/PayBill";
+import MobileRecharge from "../../components/MobileRecharge";
+import {
+    apiUrl,
+    CURRENCY_API_BASE_URL,
+    externalApiUrl,
+    iconUrl,
+    MARKET_DATA_API_BASE_URL,
+    NEWS_API_BASE_URL,
+    NEWS_API_KEY,
+} from "../../config/api.js";
 import BlackCard from "../../images/cards/blackcard.png";
 import GoldenCard from "../../images/cards/goldencard.png";
 import SilverCard from "../../images/cards/silvercard.png";
-const NEWS_API_KEY = import.meta.env.VITE_NEWS_API_KEY;
 import { useNavigate } from "react-router-dom";
 import LogoutDialog from "../../components/LogoutDialog";
 import { LogOut } from "lucide-react";
@@ -57,7 +67,7 @@ function Dashboard() {
         const fetchTransactions = async () => {
             try {
                 const response = await fetch(
-                    "http://localhost:5000/api/transactions",
+                    apiUrl("/api/transactions"),
                     {
                         method: "GET",
                         credentials: "include",
@@ -178,7 +188,10 @@ function Dashboard() {
             const result = {};
             await Promise.all(
                 currencies.map(async (currency) => {
-                    const Ratefetcher = await fetch(`https://api.frankfurter.dev/v1/latest?base=${currency}&symbols=INR`);
+                    const Ratefetcher = await fetch(externalApiUrl(CURRENCY_API_BASE_URL, {
+                        base: currency,
+                        symbols: "INR",
+                    }));
                     const RateDisplayer = await Ratefetcher.json();
                     result[currency] = RateDisplayer.rates.INR;
 
@@ -225,7 +238,9 @@ function Dashboard() {
         async function fetchMarketData(symbol) {
 
             try {
-                const response = await fetch(`https://finansium.ai.studio/api/market-data?symbol=${encodeURIComponent(symbol)}`,
+                const response = await fetch(externalApiUrl(MARKET_DATA_API_BASE_URL, {
+                    symbol,
+                }),
                     {
                         cache: "no-store"
                     }
@@ -325,9 +340,14 @@ function Dashboard() {
             }
 
             try {
-                const NewsGet = await fetch(
-                    `https://api.marketaux.com/v1/news/all?countries=in&industries=Financial%20Services&filter_entities=true&language=en&limit=3&api_token=${NEWS_API_KEY}`
-                );
+                const NewsGet = await fetch(externalApiUrl(NEWS_API_BASE_URL, {
+                    countries: "in",
+                    industries: "Financial Services",
+                    filter_entities: "true",
+                    language: "en",
+                    limit: 3,
+                    api_token: NEWS_API_KEY,
+                }));
 
                 if (!NewsGet.ok) {
                     throw new Error(`HTTP Error: ${NewsGet.status}`);
@@ -401,7 +421,7 @@ function Dashboard() {
 
         try {
             const response = await fetch(
-                "http://localhost:5000/logout",
+                apiUrl("/logout"),
                 {
                     method: "POST",
                     credentials: "include",
@@ -452,7 +472,7 @@ function Dashboard() {
     useEffect(() => {
         const fetchAccounts = async () => {
             const response = await fetch(
-                "http://localhost:5000/api/accounts",
+                apiUrl("/api/accounts"),
                 {
                     method: "GET",
                     credentials: "include",
@@ -526,12 +546,12 @@ function Dashboard() {
     const refreshDashboardData = async () => {
         try {
             const [transactionsResponse, accountsResponse] = await Promise.all([
-                fetch("http://localhost:5000/api/transactions", {
+                fetch(apiUrl("/api/transactions"), {
                     method: "GET",
                     credentials: "include",
                 }),
 
-                fetch("http://localhost:5000/api/accounts", {
+                fetch(apiUrl("/api/accounts"), {
                     method: "GET",
                     credentials: "include",
                 }),
@@ -562,6 +582,22 @@ function Dashboard() {
             console.error("Dashboard refresh error:", err);
         }
     };
+    const handleSimulatedRecharge = async (recharge) => {
+        const response = await fetch(apiUrl("/api/mobile-recharge/pay"), {
+            method: "POST",
+            credentials: "include",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(recharge),
+        });
+        const result = await response.json();
+
+        if (!response.ok || result.success !== true) {
+            throw new Error(result.error || "Recharge payment could not be completed.");
+        }
+
+        await refreshDashboardData();
+        return result;
+    };
     const totalNetWorth = accounts.reduce(
         (total, account) => {
             return total + Number(account.balance ?? 0);
@@ -586,7 +622,7 @@ function Dashboard() {
         const fetchCurrentUser = async () => {
             try {
                 const response = await fetch(
-                    "http://localhost:5000/api/me",
+                    apiUrl("/api/me"),
                     {
                         method: "GET",
                         credentials: "include",
@@ -610,6 +646,7 @@ function Dashboard() {
     }, []);
 
     const [isBankingOpen, setIsBankingOpen] = useState(false);
+    const [isPaymentsOpen, setIsPaymentsOpen] = useState(false);
     const [activeBankingItem, setActiveBankingItem] = useState("");
 
 
@@ -831,7 +868,10 @@ function Dashboard() {
                         {/* Banking Main Button */}
                         <button
                             type="button"
-                            onClick={() => setIsBankingOpen(!isBankingOpen)}
+                            onClick={() => {
+                                setIsBankingOpen((prev) => !prev);
+                                setIsPaymentsOpen(false);
+                            }}
                             className={`w-full cursor-pointer flex items-center justify-between gap-3 px-4 py-3 rounded-xl transition-all duration-300 group
                               ${isBankingOpen
                                     ? "bg-[#d8b45c]/10 border-l-2 border-[#d8b45c] shadow-[0_0_20px_rgba(216,180,92,0.08)]"
@@ -899,15 +939,15 @@ function Dashboard() {
 
                             <div className="overflow-hidden">
 
-                                <div className="ml-5 pl-4 border-l border-[#d8b45c]/25 space-y-1 py-1">
+                                <div className="ml-5 pl-4 border-l border-[#d8b45c]/25 space-y-1 py-1 ">
 
                                     {/* My Accounts */}
                                     <button
                                         type="button"
                                         onClick={() => setActiveBankingItem("accounts")}
-                                        className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-all duration-300 ${activeBankingItem === "accounts"
-                                            ? "bg-[#d8b45c]/10 text-[#d8b45c]"
-                                            : "text-gray-400 hover:text-[#d8b45c] hover:bg-white/5"
+                                        className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-all duration-300 cursor-pointer ${activeBankingItem === "accounts"
+                                            ? "bg-[#d8b45c]/10 text-[#e8c66e] border border-[#d8b45c]/25 shadow-[0_0_15px_rgba(216,180,92,0.08)] cursor-pointer"
+                                            : "text-gray-400 border border-transparent hover:text-[#d8b45c] hover:bg-white/5 cursor-pointer"
                                             }`}
                                     >
                                         <span className="text-lg">▣</span>
@@ -921,9 +961,9 @@ function Dashboard() {
                                     <button
                                         type="button"
                                         onClick={() => setActiveBankingItem("transfer")}
-                                        className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-all duration-300 ${activeBankingItem === "transfer"
-                                            ? "bg-[#d8b45c]/10 text-[#d8b45c]"
-                                            : "text-gray-400 hover:text-[#d8b45c] hover:bg-white/5"
+                                        className={`w-full flex items-center gap-3 px-3 py-3 cursor-pointer rounded-lg text-sm transition-all duration-300 ${activeBankingItem === "transfer"
+                                            ? "bg-[#d8b45c]/10 text-[#e8c66e] border border-[#d8b45c]/25 shadow-[0_0_15px_rgba(216,180,92,0.08)] cursor-pointer"
+                                            : "text-gray-400 border border-transparent hover:text-[#d8b45c] hover:bg-white/5 cursor-pointer"
                                             }`}
                                     >
                                         <span className="text-lg">⇄</span>
@@ -937,9 +977,9 @@ function Dashboard() {
                                     <button
                                         type="button"
                                         onClick={() => setActiveBankingItem("history")}
-                                        className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm transition-all duration-300 ${activeBankingItem === "history"
-                                            ? "bg-[#d8b45c]/10 text-[#d8b45c]"
-                                            : "text-gray-400 hover:text-[#d8b45c] hover:bg-white/5"
+                                        className={`w-full flex items-center gap-3 px-3 py-3 rounded-lg cursor-pointer text-sm transition-all duration-300 ${activeBankingItem === "history"
+                                            ? "bg-[#d8b45c]/10 text-[#e8c66e] border border-[#d8b45c]/25 shadow-[0_0_15px_rgba(216,180,92,0.08)] cursor-pointer"
+                                            : "text-gray-400 border border-transparent hover:text-[#d8b45c] hover:bg-white/5 cursor-pointer"
                                             }`}
                                     >
                                         <span className="text-lg">◷</span>
@@ -956,10 +996,192 @@ function Dashboard() {
                     </div>
 
 
-                    <div className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 cursor-pointer transition-all duration-300">
-                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="icon icon-tabler icons-tabler-outline icon-tabler-credit-card-pay w-7 text-[#d8b45c]"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M12 19h-6a3 3 0 0 1 -3 -3v-8a3 3 0 0 1 3 -3h12a3 3 0 0 1 3 3v4.5" /> <path d="M3 10h18" /> <path d="M16 19h6" /> <path d="M19 16l3 3l-3 3" /> <path d="M7.005 15h.005" /> <path d="M11 15h2" /></svg>
-                        <p className="text-white  hidden lg:flex  text-md font-medium">Payments</p>
+
+
+
+
+                    <div className="w-full cursor-pointer">
+
+                        {/* Main Payment Button */}
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setIsPaymentsOpen((prev) => !prev);
+                                setIsBankingOpen(false);
+                            }}
+                            aria-expanded={isPaymentsOpen}
+                            className={`w-full flex items-center justify-between gap-3 px-4 py-3 rounded-xl
+                                border-l-2 transition-all duration-300 group
+                                    ${isPaymentsOpen || activeBankingItem === "bills"
+                                    ? "bg-[#d8b45c]/10 border-[#d8b45c] shadow-[0_0_20px_rgba(216,180,92,0.08)]"
+                                    : "border-transparent hover:bg-white/5"
+                                }`}
+                        >
+
+                            <div className="flex items-center gap-3 cursor-pointer">
+
+                                {/* Payment Icon */}
+                                <svg
+                                    xmlns="http://www.w3.org/2000/svg"
+                                    viewBox="0 0 24 24"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.8"
+                                    strokeLinecap="round"
+                                    strokeLinejoin="round"
+                                    className="w-7 h-7 shrink-0 text-[#d8b45c]"
+                                >
+                                    <rect x="2.5" y="5" width="19" height="14" rx="2.5" />
+                                    <path d="M2.5 10h19" />
+                                    <path d="M7 15h3" />
+                                    <path d="M16 15h2" />
+                                </svg>
+
+                                <span className="hidden cursor-pointer lg:block text-white font-medium text-md whitespace-nowrap">
+                                    Payments
+                                </span>
+
+                            </div>
+
+                            {/* Dropdown Arrow */}
+                            <svg
+                                xmlns="http://www.w3.org/2000/svg"
+                                viewBox="0 0 24 24"
+                                fill="none"
+                                stroke="currentColor"
+                                strokeWidth="2"
+                                strokeLinecap="round"
+                                strokeLinejoin="round"
+                                className={`hidden lg:block w-4 h-4 shrink-0 text-[#d8b45c] cursor-pointer
+                                    transition-transform duration-300
+                                    ${isPaymentsOpen ? "rotate-180" : "rotate-0"}`}
+                            >
+                                <path d="m6 9 6 6 6-6" />
+                            </svg>
+
+                        </button>
+
+
+                        {/* Payment Submenu */}
+                        <div
+                            className={`grid transition-all duration-300 ease-in-out cursor-pointer
+                            ${isPaymentsOpen
+                                    ? "grid-rows-[1fr] opacity-100 mt-2 "
+                                    : "grid-rows-[0fr] opacity-0 mt-0 pointer-events-none"
+                                }`}
+                        >
+
+                            <div className="overflow-hidden cursor-pointer">
+
+                                <div className="ml-5 pl-4 py-1 space-y-1 border-l border-[#d8b45c]/25 cursor-pointer">
+
+                                    {/* Pay Bills */}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setActiveBankingItem("bills");
+                                            setIsPaymentsOpen(true);
+                                        }}
+                                        className={`relative w-full flex items-center gap-3 px-3 py-3 rounded-lg
+                                        text-sm transition-all duration-300 group cursor-pointer
+                                          ${activeBankingItem === "bills"
+                                                ? "bg-[#d8b45c]/10 text-[#e8c66e] border border-[#d8b45c]/25 shadow-[0_0_15px_rgba(216,180,92,0.08)] cursor-pointer"
+                                                : "text-gray-400 border border-transparent hover:text-[#d8b45c] hover:bg-white/5 cursor-pointer"
+                                            }`}
+                                    >
+
+                                        {/* Bill Icon */}
+                                        <svg
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="1.8"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            className="w-5 h-5 shrink-0"
+                                        >
+                                            <path d="M6 3h9l4 4v14H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Z" />
+                                            <path d="M14 3v5h5" />
+                                            <path d="M8 13h8M8 17h8" />
+                                        </svg>
+
+                                        <span className="hidden lg:block whitespace-nowrap font-medium">
+                                            Pay Bills
+                                        </span>
+
+                                        {/* Active Indicator */}
+                                        {activeBankingItem === "bills" && (
+                                            <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#d8b45c] shadow-[0_0_8px_#d8b45c]" />
+                                        )}
+
+                                    </button>
+
+                                </div>
+
+
+                                <div className="ml-5 pl-4 py-1 space-y-1 border-l border-[#d8b45c]/25">
+
+                                    {/* Mobile Recharge */}
+                                    <button
+                                        type="button"
+                                        onClick={() => {
+                                            setActiveBankingItem("mobile-recharge");
+                                            setIsPaymentsOpen(true);
+                                        }}
+                                        className={`relative w-full flex items-center gap-3 px-3 py-3 rounded-lg
+        text-sm transition-all duration-300 group
+        ${activeBankingItem === "mobile-recharge"
+                                                ? "bg-[#d8b45c]/10 text-[#e8c66e] border border-[#d8b45c]/25 shadow-[0_0_15px_rgba(216,180,92,0.08)]"
+                                                : "text-gray-400 border border-transparent hover:text-[#d8b45c] hover:bg-white/5"
+                                            }`}
+                                    >
+
+                                        {/* Mobile Recharge Icon */}
+                                        <svg
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            viewBox="0 0 24 24"
+                                            fill="none"
+                                            stroke="currentColor"
+                                            strokeWidth="1.8"
+                                            strokeLinecap="round"
+                                            strokeLinejoin="round"
+                                            className="w-5 h-5 shrink-0"
+                                        >
+                                            <rect x="6" y="2" width="12" height="20" rx="2" />
+                                            <path d="M11 18h2" />
+                                            <path d="M10 5h4" />
+                                        </svg>
+
+                                        <span className="hidden lg:block whitespace-nowrap font-medium">
+                                            Mobile Recharge
+                                        </span>
+
+                                        {/* Active Indicator */}
+                                        {activeBankingItem === "mobile-recharge" && (
+                                            <span className="ml-auto w-1.5 h-1.5 rounded-full bg-[#d8b45c] shadow-[0_0_8px_#d8b45c]" />
+                                        )}
+
+                                    </button>
+
+                                </div>
+
+
+                            </div>
+
+
+
+                        </div>
+
                     </div>
+
+
+
+
+
+
+
+
 
                     <div className="flex items-center gap-3 px-4 py-3 rounded-xl hover:bg-white/5 cursor-pointer transition-all duration-300">
                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="icon icon-tabler icons-tabler-outline icon-tabler-moneybag-heart w-7 text-[#d8b45c]"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M9.5 3h5a1.5 1.5 0 0 1 1.5 1.5a3.5 3.5 0 0 1 -3.5 3.5h-1a3.5 3.5 0 0 1 -3.5 -3.5a1.5 1.5 0 0 1 1.5 -1.5" /> <path d="M11.5 21h-3.5a4 4 0 0 1 -4 -4v-1a8 8 0 0 1 14.376 -4.833" /> <path d="M18 22l3.35 -3.284a2.143 2.143 0 0 0 .005 -3.071a2.24 2.24 0 0 0 -3.129 -.006l-.224 .22l-.223 -.22a2.24 2.24 0 0 0 -3.128 -.006a2.143 2.143 0 0 0 -.006 3.071l3.355 3.296" /></svg>
@@ -1160,7 +1382,18 @@ function Dashboard() {
 
                 <main className="flex-1 overflow-y-auto p-5 scrollbar-none">
 
-                    {activeBankingItem === "transfer" ? (
+                    {activeBankingItem === "mobile-recharge" ? (
+                        <MobileRecharge
+                            accounts={accounts}
+                            onRecharge={handleSimulatedRecharge}
+                            onBack={() => setActiveBankingItem("")}
+                        />
+                    ) : activeBankingItem === "bills" ? (
+                        <PayBills
+                            onBack={() => setActiveBankingItem("")}
+                            onPaymentSuccess={refreshDashboardData}
+                        />
+                    ) : activeBankingItem === "transfer" ? (
                         <TransferMoney
                             onTransferSuccess={refreshDashboardData}
                         />
@@ -1458,14 +1691,14 @@ function Dashboard() {
                                                 {
                                                     title: "Transfer Money",
                                                     icon: (
-                                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="icon icon-tabler icons-tabler-outline icon-tabler-arrows-transfer-up-down w-6 rotate-90 text-[#d8b45c]"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M7 3v18" /> <path d="M20 6l-3 -3l-3 3" /> <path d="M10 18l-3 3l-3 -3" /> <path d="M17 3v18" /></svg>
+                                                        <svg onClick={() => setActiveBankingItem("transfer")} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="icon icon-tabler icons-tabler-outline icon-tabler-arrows-transfer-up-down w-6 rotate-90 text-[#d8b45c]"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M7 3v18" /> <path d="M20 6l-3 -3l-3 3" /> <path d="M10 18l-3 3l-3 -3" /> <path d="M17 3v18" /></svg>
 
                                                     ),
                                                 },
                                                 {
                                                     title: "Pay Bills",
                                                     icon: (
-                                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="icon icon-tabler icons-tabler-outline icon-tabler-receipt w-6 text-[#d8b45c]">
+                                                        <svg onClick={() => setActiveBankingItem("bills")} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="icon icon-tabler icons-tabler-outline icon-tabler-receipt w-6 text-[#d8b45c]">
                                                             <path stroke="none" d="M0 0h24v24H0z" fill="none" />
                                                             <path d="M5 21v-16a2 2 0 0 1 2 -2h10a2 2 0 0 1 2 2v16l-3 -2l-2 2l-2 -2l-2 2l-2 -2l-3 2m4 -14h6m-6 4h6m-2 4h2" />
                                                         </svg>
@@ -1474,7 +1707,7 @@ function Dashboard() {
                                                 {
                                                     title: "Mobile Recharge",
                                                     icon: (
-                                                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="icon icon-tabler icons-tabler-outline icon-tabler-device-mobile-dollar w-7 text-[#d8b45c]"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M13 21h-5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v5" /> <path d="M11 4h2" /> <path d="M12 17v.01" /> <path d="M21 15h-2.5a1.5 1.5 0 0 0 0 3h1a1.5 1.5 0 0 1 0 3h-2.5" /> <path d="M19 21v1m0 -8v1" /> </svg>
+                                                        <svg onClick={() => setActiveBankingItem("mobile-recharge")} xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="icon icon-tabler icons-tabler-outline icon-tabler-device-mobile-dollar w-7 text-[#d8b45c]"> <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M13 21h-5a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h8a2 2 0 0 1 2 2v5" /> <path d="M11 4h2" /> <path d="M12 17v.01" /> <path d="M21 15h-2.5a1.5 1.5 0 0 0 0 3h1a1.5 1.5 0 0 1 0 3h-2.5" /> <path d="M19 21v1m0 -8v1" /> </svg>
                                                     ),
                                                 },
                                                 {
@@ -1534,6 +1767,11 @@ function Dashboard() {
                                             ].map((item, index) => (
                                                 <div
                                                     key={index}
+                                                    onClick={
+                                                        item.title === "Mobile Recharge"
+                                                            ? () => setActiveBankingItem("mobile-recharge")
+                                                            : undefined
+                                                    }
                                                     className="border border-[#494133] rounded-xl p-4 flex flex-col  items-center justify-center gap-2 cursor-pointer hover:border-[#d8b45c] hover:bg-[#d8b45c]/5 transition-all duration-300 hover:scale-105"
                                                 >
                                                     <div className="text-[#d8b45c]">
@@ -2006,7 +2244,7 @@ function Dashboard() {
                                                 <React.Fragment key={payment.id} >
                                                     <div className="flex items-center gap-3 mt-3 cursor-pointer">
                                                         <img
-                                                            src={payment.img}
+                                                            src={iconUrl(payment.img)}
                                                             className="w-5 h-5"
                                                             alt="Netflix"
                                                         />
@@ -2726,13 +2964,6 @@ function Dashboard() {
                                     </div>
 
                                 </div>
-
-
-
-
-
-
-                                {/* ----------------------------------------------------------------------------------------------- */}
 
 
                                 <section className="w-full rounded-lg border border-[#494133]   p-6 text-white">

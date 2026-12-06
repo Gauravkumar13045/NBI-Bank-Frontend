@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-
-const API_BASE = "http://localhost:5000/api";
+import { apiUrl } from "../config/api.js";
 
 const formatCurrency = (value) =>
     Number(value || 0).toLocaleString("en-IN", {
@@ -53,7 +52,7 @@ export default function TransferMoney({ onTransferSuccess }) {
     // Fetch logged-in user's accounts
     const fetchAccounts = async () => {
         try {
-            const response = await fetch(`${API_BASE}/accounts`, {
+            const response = await fetch(apiUrl("/api/accounts"), {
                 method: "GET",
                 credentials: "include",
             });
@@ -80,7 +79,7 @@ export default function TransferMoney({ onTransferSuccess }) {
     const fetchPinStatus = async () => {
         try {
             const response = await fetch(
-                `${API_BASE}/transaction-pin/status`,
+                apiUrl("/api/transaction-pin/status"),
                 {
                     method: "GET",
                     credentials: "include",
@@ -123,7 +122,7 @@ export default function TransferMoney({ onTransferSuccess }) {
 
         try {
             const response = await fetch(
-                `${API_BASE}/transaction-pin`,
+                apiUrl("/api/transaction-pin"),
                 {
                     method: "POST",
                     credentials: "include",
@@ -175,7 +174,7 @@ export default function TransferMoney({ onTransferSuccess }) {
 
         try {
             const response = await fetch(
-                `${API_BASE}/transactions/verify-beneficiary`,
+                apiUrl("/api/transactions/verify-beneficiary"),
                 {
                     method: "POST",
                     credentials: "include",
@@ -272,7 +271,7 @@ export default function TransferMoney({ onTransferSuccess }) {
         setLoading(true);
 
         try {
-            const response = await fetch(`${API_BASE}/transactions/transfer`, {
+            const response = await fetch(apiUrl("/api/transactions/transfer"), {
                 method: "POST",
                 credentials: "include",
                 headers: {

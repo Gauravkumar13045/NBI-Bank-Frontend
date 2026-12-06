@@ -4,6 +4,7 @@ import logo from "../images/logo/logo-nbi-new.png";
 import formbg from "../images/formbg.png";
 import { useNavigate } from "react-router-dom";
 import OtpModal from "../components/OtpModal.jsx";
+import { apiUrl } from "../config/api.js";
 
 
 
@@ -26,7 +27,7 @@ function Login() {
 
         try {
             const response = await fetch(
-                "http://localhost:5000/login",
+                apiUrl("/login"),
                 {
                     method: "POST",
                     credentials: "include",

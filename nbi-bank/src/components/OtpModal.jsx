@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from "react";
+import { apiUrl } from "../config/api.js";
 
 
 function OtpModal({ isOpen, onClose, email, onVerified, purpose }) {
@@ -93,8 +94,8 @@ function OtpModal({ isOpen, onClose, email, onVerified, purpose }) {
         try {
             const verifyUrl =
                 purpose === "login"
-                    ? "http://localhost:5000/verify-login-otp"
-                    : "http://localhost:5000/verify-otp";
+                    ? apiUrl("/verify-login-otp")
+                    : apiUrl("/verify-otp");
 
             const res = await fetch(verifyUrl, {
                 method: "POST",
@@ -131,7 +132,7 @@ function OtpModal({ isOpen, onClose, email, onVerified, purpose }) {
         setResendSuccess(false);
 
         try {
-            const res = await fetch("http://localhost:5000/resend-login-otp", {
+            const res = await fetch(apiUrl("/resend-login-otp"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify({ email }),

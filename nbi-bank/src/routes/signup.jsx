@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { apiUrl } from "../config/api.js";
 import Loginbg from "../images/loginbg2.png";
 import logo from "../images/logo/logo-nbi-new.png";
 import formbg from "../images/formbg.png";
@@ -106,7 +107,7 @@ function Signup() {
 
         setLoading(true);
         try {
-            const res = await fetch("http://localhost:5000/signup", {
+            const res = await fetch(apiUrl("/signup"), {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
                 body: JSON.stringify(formData),
