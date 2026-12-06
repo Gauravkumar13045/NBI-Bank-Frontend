@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import Logo from "../../images/logo/logo-nbi-new.png";
 import rain from "../../images/rainy.png";
 import qrscanner from "../../images/icons8-qr-code.gif"
@@ -17,6 +17,7 @@ import DounutChart from "../../components/dounutChart"
 import TransferMoney from "../../components/TransferMoney";
 import PayBills from "../../components/PayBill";
 import MobileRecharge from "../../components/MobileRecharge";
+import CardManagement from "../../components/CardManagement";
 import {
     apiUrl,
     CURRENCY_API_BASE_URL,
@@ -26,14 +27,17 @@ import {
     NEWS_API_BASE_URL,
     NEWS_API_KEY,
 } from "../../config/api.js";
-import BlackCard from "../../images/cards/blackcard.png";
-import GoldenCard from "../../images/cards/goldencard.png";
-import SilverCard from "../../images/cards/silvercard.png";
 import { useNavigate } from "react-router-dom";
 import LogoutDialog from "../../components/LogoutDialog";
 import { LogOut } from "lucide-react";
 
 
+const formatAnalyticsCurrency = (amount) =>
+    new Intl.NumberFormat("en-IN", {
+        style: "currency",
+        currency: "INR",
+        maximumFractionDigits: 0,
+    }).format(Number(amount || 0));
 
 
 
@@ -53,6 +57,12 @@ function Dashboard() {
     const [transactionFilter, setTransactionFilter] = useState("All");
     const [transactionSearch, setTransactionSearch] = useState("");
     const [chartInfoDisplay, setChartInfoDisplay] = useState(false);
+    const [analyticsPeriod, setAnalyticsPeriod] = useState("30d");
+    const [transactionAnalytics, setTransactionAnalytics] = useState(null);
+    const [analyticsLoading, setAnalyticsLoading] = useState(true);
+    const [analyticsError, setAnalyticsError] = useState("");
+    const [analyticsRefreshKey, setAnalyticsRefreshKey] = useState(0);
+    const [selectedChartType, setSelectedChartType] = useState("area");
 
 
 
@@ -97,56 +107,40 @@ function Dashboard() {
 
 
 
-    const [chartDialogBox, SetchartDialogBox] = useState(false);
-
-    const [activeCard, setActivecard] = useState(0);
-
-
-    const [cardInfo, setCardInfo] = useState([]);
-
     useEffect(() => {
-        async function fetchCard() {
-            const card = await fetch("/json/cardInfo.json");
-            const response = await card.json();
-            setCardInfo(response.Cards);
-        }
-        fetchCard();
+        const controller = new AbortController();
+        const loadAnalytics = async () => {
+            try {
+                const response = await fetch(
+                    apiUrl(`/api/transactions/analytics?period=${analyticsPeriod}`),
+                    {
+                        method: "GET",
+                        credentials: "include",
+                        signal: controller.signal,
+                    }
+                );
+                const result = await response.json();
+                if (!response.ok || result.success !== true || !result.analytics) {
+                    throw new Error(result.error || "Failed to load transaction analytics.");
+                }
 
+                setTransactionAnalytics(result.analytics);
+                setAnalyticsError("");
+            } catch (requestError) {
+                if (!controller.signal.aborted) {
+                    setAnalyticsError(requestError.message || "Failed to load analytics.");
+                }
+            } finally {
+                if (!controller.signal.aborted) {
+                    setAnalyticsLoading(false);
+                }
+            }
+        };
 
-    }, []);
+        loadAnalytics();
+        return () => controller.abort();
+    }, [analyticsPeriod, analyticsRefreshKey]);
 
-
-
-
-
-    const cardContainerRef = useRef(null);
-
-
-    const handleScroll = () => {
-        const container = cardContainerRef.current;
-
-        if (!container) return;
-
-        const index = Math.round(
-            container.scrollLeft / container.clientWidth
-        );
-
-        setActivecard(index);
-    };
-
-
-    const goToCard = (index) => {
-        const container = cardContainerRef.current;
-
-        if (!container) return;
-
-        container.scrollTo({
-            left: container.clientWidth * index,
-            behavior: "smooth",
-        });
-
-        setActivecard(index);
-    };
 
 
     const [showAddContact, setShowAddContact] = useState(false);
@@ -576,6 +570,8 @@ function Dashboard() {
 
             SetTransactionState(transactionsData.transactions || []);
             setAccountInfoFetcher(accountsData);
+            setAnalyticsLoading(true);
+            setAnalyticsRefreshKey((key) => key + 1);
 
         } catch (err) {
             seterror(err.message);
@@ -614,6 +610,21 @@ function Dashboard() {
         (account) =>
             account.account_type?.toLowerCase() === "current"
     );
+    const analyticsSummary = transactionAnalytics?.summary || {};
+    const analyticsPeriodLabel =
+        analyticsPeriod === "90d"
+            ? "Last 90 days"
+            : analyticsPeriod === "12m"
+                ? "Last 12 months"
+                : "Last 30 days";
+    const analyticsValue = (value, currency = false) => {
+        if (!transactionAnalytics) {
+            return analyticsLoading ? "Loading…" : "Unavailable";
+        }
+        return currency
+            ? formatAnalyticsCurrency(value)
+            : Number(value || 0).toLocaleString("en-IN");
+    };
     const [visibleAccounts, setVisibleAccounts] = useState({});
 
     const [currentUser, setCurrentUser] = useState();
@@ -1120,7 +1131,7 @@ function Dashboard() {
                                 </div>
 
 
-                                <div className="ml-5 pl-4 py-1 space-y-1 border-l border-[#d8b45c]/25">
+                                <div className="ml-5 pl-4 py-1 space-y-1 border-l border-[#d8b45c]/25 ">
 
                                     {/* Mobile Recharge */}
                                     <button
@@ -1130,8 +1141,8 @@ function Dashboard() {
                                             setIsPaymentsOpen(true);
                                         }}
                                         className={`relative w-full flex items-center gap-3 px-3 py-3 rounded-lg
-        text-sm transition-all duration-300 group
-        ${activeBankingItem === "mobile-recharge"
+                                          text-sm transition-all duration-300 group cursor-pointer
+                                             ${activeBankingItem === "mobile-recharge"
                                                 ? "bg-[#d8b45c]/10 text-[#e8c66e] border border-[#d8b45c]/25 shadow-[0_0_15px_rgba(216,180,92,0.08)]"
                                                 : "text-gray-400 border border-transparent hover:text-[#d8b45c] hover:bg-white/5"
                                             }`}
@@ -1793,10 +1804,27 @@ function Dashboard() {
 
                                 <p className="text-[#d8b45c] font-semibold ">Transaction Analytics</p>
 
+                                {analyticsError && (
+                                    <div
+                                        role="alert"
+                                        className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200"
+                                    >
+                                        <span>{analyticsError}</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => {
+                                                setAnalyticsError("");
+                                                setAnalyticsLoading(true);
+                                                setAnalyticsRefreshKey((key) => key + 1);
+                                            }}
+                                            className="rounded-md border border-red-200/30 px-3 py-1.5 font-medium hover:bg-red-500/10"
+                                        >
+                                            Retry
+                                        </button>
+                                    </div>
+                                )}
 
-
-
-                                <div className="grid lg:grid-cols-[70%_30%] gap-5">
+                                <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[minmax(0,1.8fr)_minmax(280px,1fr)]">
 
                                     <div className="flex flex-col gap-5">
 
@@ -1832,7 +1860,7 @@ function Dashboard() {
                                                         </p>
 
                                                         <p className="text-green-500 text-lg font-bold">
-                                                            <span> ₹</span> 69,21,475
+                                                            {analyticsValue(analyticsSummary.income, true)}
                                                         </p>
 
                                                         <div className="mt-2 flex items-center gap-1">
@@ -1852,12 +1880,9 @@ function Dashboard() {
                                                             </svg>
 
                                                             <p className="text-green-500 font-semibold text-xs">
-                                                                12.4%
+                                                                {analyticsValue(analyticsSummary.income_count)}
                                                             </p>
-
-                                                            <span className="text-gray-400 text-xs">
-                                                                vs last month
-                                                            </span>
+                                                            <span className="text-gray-400 text-xs">credits · {analyticsPeriodLabel.toLowerCase()}</span>
                                                         </div>
                                                     </div>
 
@@ -1890,7 +1915,7 @@ function Dashboard() {
                                                         </p>
 
                                                         <p className="text-red-500 text-lg font-bold">
-                                                            <span> ₹</span> 21,65,231
+                                                            {analyticsValue(analyticsSummary.expense, true)}
                                                         </p>
 
                                                         <div className="mt-2 flex justify-center items-center gap-1">
@@ -1910,12 +1935,9 @@ function Dashboard() {
                                                             </svg>
 
                                                             <p className="text-red-500 font-semibold text-xs">
-                                                                23.6%
+                                                                {analyticsValue(analyticsSummary.expense_count)}
                                                             </p>
-
-                                                            <span className="text-gray-400 text-xs">
-                                                                vs last month
-                                                            </span>
+                                                            <span className="text-gray-400 text-xs">debits · {analyticsPeriodLabel.toLowerCase()}</span>
                                                         </div>
 
                                                     </div>
@@ -1942,11 +1964,11 @@ function Dashboard() {
 
                                                     <div className="block text-white p-2">
                                                         <p className="text-md font-semibold">
-                                                            Total Investment
+                                                            Net Cash Flow
                                                         </p>
 
-                                                        <p className="text-yellow-600 text-lg font-bold">
-                                                            <span> ₹</span> 90,86,706
+                                                        <p className={`text-lg font-bold ${Number(analyticsSummary.net || 0) >= 0 ? "text-yellow-500" : "text-red-400"}`}>
+                                                            {analyticsValue(analyticsSummary.net, true)}
                                                         </p>
 
                                                         <div className="mt-2 flex items-center gap-1">
@@ -1969,12 +1991,9 @@ function Dashboard() {
 
 
                                                             <p className="text-yellow-600 font-semibold text-xs">
-                                                                12.4%
+                                                                {analyticsValue(analyticsSummary.transaction_count)}
                                                             </p>
-
-                                                            <span className="text-gray-400 text-xs">
-                                                                vs last month
-                                                            </span>
+                                                            <span className="text-gray-400 text-xs">transactions · selected period</span>
                                                         </div>
                                                     </div>
 
@@ -2009,32 +2028,45 @@ function Dashboard() {
                                                         </div>
                                                     </div>
 
-                                                    <div>
-                                                        <div className="flex items-center gap-1 border border-[#d8b45c] rounded-lg px-3 py-2 cursor-pointer hover:scale-103 transition-all duration-100" onClick={() => { SetchartDialogBox(!chartDialogBox) }}>
-                                                            <button className="text-white text-xs cursor-pointer">
-                                                                Chart Type
-                                                            </button>
-
-                                                            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="w-5 text-yellow-500" > <path stroke="none" d="M0 0h24v24H0z" fill="none" /> <path d="M6 9l6 6l6 -6" /> </svg>
-
-
-
-                                                        </div>
-                                                        <div className={`border  border-[#615027] text-sm text-center text-white absolute mt-1 p-3 w-[9%] rounded-xl bg-black z-50 ${chartDialogBox ? "block transition-all duration-100" : "hidden"}`}>
-                                                            <p className="p-1.5 hover:bg-[#d8b45c] hover:text-black hover:font-semibold cursor-pointer rounded-lg">Area Chart</p>
-                                                            <p className="p-1.5 hover:bg-[#d8b45c] hover:text-black hover:font-semibold cursor-pointer rounded-lg">Line Chart</p>
-                                                            <p className="p-1.5 hover:bg-[#d8b45c] hover:text-black hover:font-semibold cursor-pointer rounded-lg">Bar Chart</p>
-
-
-
-                                                        </div>
+                                                    <div className="flex flex-wrap gap-2">
+                                                        <select
+                                                            value={analyticsPeriod}
+                                                            onChange={(event) => {
+                                                                setAnalyticsLoading(true);
+                                                                setAnalyticsError("");
+                                                                setTransactionAnalytics(null);
+                                                                setAnalyticsPeriod(event.target.value);
+                                                            }}
+                                                            aria-label="Analytics time period"
+                                                            className="rounded-lg border border-[#d8b45c]/60 bg-[#111] px-3 py-2 text-xs text-white outline-none focus:border-[#d8b45c]"
+                                                        >
+                                                            <option value="30d">30 days</option>
+                                                            <option value="90d">90 days</option>
+                                                            <option value="12m">12 months</option>
+                                                        </select>
+                                                        <select
+                                                            value={selectedChartType}
+                                                            onChange={(event) => setSelectedChartType(event.target.value)}
+                                                            aria-label="Analytics chart type"
+                                                            className="rounded-lg border border-[#d8b45c]/60 bg-[#111] px-3 py-2 text-xs text-white outline-none focus:border-[#d8b45c]"
+                                                        >
+                                                            <option value="area">Area chart</option>
+                                                            <option value="line">Line chart</option>
+                                                            <option value="bar">Bar chart</option>
+                                                        </select>
                                                     </div>
 
                                                 </div>
 
 
                                                 <div className="mt-5">
-                                                    <IncomeExpenseChart />
+                                                    <IncomeExpenseChart
+                                                        data={transactionAnalytics?.trend || []}
+                                                        chartType={selectedChartType}
+                                                        periodLabel={analyticsPeriodLabel}
+                                                        loading={analyticsLoading}
+                                                        available={Boolean(transactionAnalytics)}
+                                                    />
 
                                                 </div>
 
@@ -2045,8 +2077,13 @@ function Dashboard() {
                                     </div>
 
                                     {/* Pie Chart */}
-                                    <div className="border rounded-xl h-full">
-                                        <DounutChart />
+                                    <div className="min-w-0">
+                                        <DounutChart
+                                            categories={transactionAnalytics?.category_breakdown || []}
+                                            total={transactionAnalytics ? analyticsSummary.expense : null}
+                                            periodLabel={analyticsPeriodLabel}
+                                            loading={analyticsLoading}
+                                        />
                                     </div>
 
                                 </div>
@@ -2060,132 +2097,10 @@ function Dashboard() {
 
                             </div>
 
-                            <div className="mt-3 block lg:flex  border border-[#494133] w-full p-5 pr-10 rounded-lg backdrop-blur-md bg-white/5 gap-3">
+                            <div className="mt-3 grid w-full grid-cols-1 gap-4 rounded-lg border border-[#494133] bg-white/5 p-5 xl:grid-cols-3">
 
-                                <div className="border border-[#494133] p-5 w-full rounded-lg">
-
-                                    <p className="text-white text-md font-semibold">
-                                        Cards
-                                    </p>
-
-                                    <div className="w-full mt-3">
-
-
-                                        <div
-                                            ref={cardContainerRef}
-                                            onScroll={handleScroll}
-                                            className=" flex w-full overflow-x-auto snap-x snap-mandatory scroll-smooth scrollbar-none"
-                                        >
-
-                                            {cardInfo.map((card, index) => (
-
-                                                <div
-                                                    key={index}
-                                                    className="w-full shrink-0 snap-center flex justify-center px-2 py-3"
-                                                >
-
-
-                                                    <div className="relative w-full max-w-105">
-
-
-                                                        <img
-                                                            src={card.img}
-                                                            alt={`NBI Card ${index + 1}`}
-                                                            className=" block w-full h-auto object-contain drop-shadow-[0_15px_20px_rgba(0,0,0,0.6)]"
-                                                        />
-
-
-
-                                                        <div
-                                                            className=" absolute left-[11%] top-[51%] "
-                                                            style={{
-                                                                color: card.textColor
-                                                            }}
-                                                        >
-
-
-                                                            <p
-                                                                className=" text-[clamp(11px,2.7vw,18px)] tracking-[0.12em] font-medium whitespace-nowrap"
-                                                            >
-                                                                {card.CardNumber}
-                                                            </p>
-
-
-
-                                                            <p
-                                                                className=" mt-[2%] text-[clamp(8px,2vw,13px)] tracking-[0.16em] font-semibold uppercase whitespace-nowrap"
-                                                            >
-                                                                {card.CardName}
-                                                            </p>
-
-
-
-                                                            <div
-                                                                className=" flex items-center gap-[clamp(12px,4vw,28px)] mt-[2%] text-[clamp(7px,1.6vw,10px)]"
-                                                            >
-
-                                                                <div>
-                                                                    <p className="font-semibold text-[0.75em]" style={{ color: card.mutedColor }}>
-                                                                        VALID THRU
-                                                                    </p>
-
-                                                                    <p className="font-medium">
-                                                                        {card.ValidThru}
-                                                                    </p>
-                                                                </div>
-
-
-                                                                <div>
-                                                                    <p className="font-semibold text-[0.75em]" style={{ color: card.mutedColor }}>
-                                                                        CVV
-                                                                    </p>
-
-                                                                    <p className="font-medium tracking-wider">
-                                                                        {card.CVV}
-                                                                    </p>
-                                                                </div>
-
-                                                            </div>
-
-                                                        </div>
-
-                                                    </div>
-
-                                                </div>
-
-                                            ))}
-
-                                        </div>
-
-
-                                        {/* DOTS */}
-                                        <div className="flex items-center justify-center gap-2 mt-0">
-
-                                            {cardInfo.map((_, index) => (
-
-                                                <button
-                                                    key={index}
-                                                    onClick={() => goToCard(index)}
-                                                    className={` rounded-full cursor-pointer transition-all duration-300
-
-                                                    ${activeCard === index
-                                                            ? "w-5 h-2 bg-[#d8b45c]"
-                                                            : "w-2 h-2 bg-gray-600 hover:bg-gray-400"
-                                                        }
-                                                  `}
-                                                />
-
-                                            ))}
-
-                                        </div>
-                                        <div className="flex p-1 mt-3 gap-5" >
-                                            <button className="border border-[#d8b45c] cursor-pointer text-white text-sm p-2 rounded-lg hover:text-black hover:bg-[#d8b45c] font-medium mr-auto w-full ">Freeze Card</button>
-                                            <button className="border border-[#d8b45c] cursor-pointer text-white text-sm p-2 rounded-lg hover:text-black hover:bg-[#d8b45c] font-medium ml-auto w-full">Manage Card</button>
-
-                                        </div>
-
-                                    </div>
-
+                                <div className="min-w-0">
+                                    <CardManagement accounts={accounts} />
                                 </div>
 
 
@@ -2199,7 +2114,7 @@ function Dashboard() {
 
 
 
-                                <div className="border border-[#494133] p-5 w-full rounded-lg ">
+                                <div className="min-w-0 rounded-lg border border-[#494133] p-5">
 
                                     <div className="flex ">
                                         <p className="text-white text-md font-semibold">Upcoming Payments</p>
